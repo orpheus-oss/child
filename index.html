@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>슬라이딩 퍼즐 🧩</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700;900&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      background: linear-gradient(135deg, #0f0c29 0%, #302b63 50%, #24243e 100%);
+      font-family: 'Outfit', sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      color: #fff;
+      overflow: hidden;
+    }
+
+    /* Animated background orbs */
+    body::before, body::after {
+      content: '';
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(80px);
+      opacity: 0.25;
+      pointer-events: none;
+      animation: float 8s ease-in-out infinite alternate;
+    }
+    body::before {
+      width: 500px; height: 500px;
+      background: radial-gradient(circle, #a78bfa, #7c3aed);
+      top: -150px; left: -150px;
+    }
+    body::after {
+      width: 400px; height: 400px;
+      background: radial-gradient(circle, #34d399, #059669);
+      bottom: -100px; right: -100px;
+      animation-delay: -4s;
+    }
+    @keyframes float {
+      from { transform: translate(0,0) scale(1); }
+      to   { transform: translate(40px, 40px) scale(1.08); }
+    }
+
+    /* Header */
+    .header {
+      text-align: center;
+      margin-bottom: 28px;
+      position: relative;
+      z-index: 1;
+    }
+    .header h1 {
+      font-size: clamp(1.8rem, 5vw, 3rem);
+      font-weight: 900;
+      background: linear-gradient(90deg, #a78bfa, #38bdf8, #34d399);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      letter-spacing: -0.5px;
+    }
+    .header p {
+      color: rgba(255,255,255,0.55);
+      font-size: 0.95rem;
+      margin-top: 6px;
+      font-weight: 300;
+    }
+
+    /* Stats bar */
+    .stats {
+      display: flex;
+      gap: 20px;
+      margin-bottom: 24px;
+      position: relative;
+      z-index: 1;
+    }
+    .stat-card {
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.15);
+      backdrop-filter: blur(12px);
+      border-radius: 16px;
+      padding: 12px 28px;
+      text-align: center;
+      min-width: 100px;
+    }
+    .stat-card .label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: rgba(255,255,255,0.45);
+      font-weight: 600;
+    }
+    .stat-card .value {
+      font-size: 1.7rem;
+      font-weight: 700;
+      color: #a78bfa;
+      line-height: 1.2;
+    }
+
+    /* Puzzle wrapper */
+    .puzzle-wrapper {
+      position: relative;
+      z-index: 1;
+    }
+
+    /* Glow ring around the board */
+    .board-glow {
+      padding: 6px;
+      background: linear-gradient(135deg, #a78bfa, #38bdf8, #34d399, #a78bfa);
+      background-size: 300% 300%;
+      animation: shimmer 4s ease infinite;
+      border-radius: 22px;
+      box-shadow:
+        0 0 40px rgba(167,139,250,0.4),
+        0 0 80px rgba(56,189,248,0.2);
+    }
+    @keyframes shimmer {
+      0%   { background-position: 0% 50%; }
+      50%  { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+
+    /* Board */
+    #board {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      grid-template-rows: repeat(4, 1fr);
+      gap: 4px;
+      background: rgba(15,12,41,0.9);
+      border-radius: 18px;
+      padding: 8px;
+      width: min(480px, 90vw);
+      height: min(480px, 90vw);
+    }
+
+    /* Tiles */
+    .tile {
+      position: relative;
+      border-radius: 10px;
+      cursor: pointer;
+      overflow: hidden;
+      transition: transform 0.12s cubic-bezier(.34,1.56,.64,1), box-shadow 0.12s ease;
+      will-change: transform;
+    }
+    .tile:hover:not(.empty) {
+      transform: scale(1.05);
+      box-shadow: 0 6px 20px rgba(0,0,0,0.5);
+      z-index: 2;
+    }
+    .tile:active:not(.empty) {
+      transform: scale(0.96);
+    }
+    .tile.moving {
+      animation: slide 0.18s cubic-bezier(.34,1.56,.64,1);
+    }
+    @keyframes slide {
+      0%   { transform: scale(1.1); }
+      100% { transform: scale(1); }
+    }
+    .tile.empty {
+      background: rgba(255,255,255,0.03);
+      border: 2px dashed rgba(255,255,255,0.08);
+      cursor: default;
+      border-radius: 10px;
+    }
+
+    /* Tile number badge */
+    .tile-number {
+      position: absolute;
+      bottom: 4px;
+      right: 6px;
+      font-size: 0.6rem;
+      font-weight: 700;
+      color: rgba(255,255,255,0.7);
+      text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+      z-index: 3;
+    }
+
+    /* Controls */
+    .controls {
+      display: flex;
+      gap: 14px;
+      margin-top: 24px;
+      position: relative;
+      z-index: 1;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    button {
+      font-family: 'Outfit', sans-serif;
+      font-weight: 600;
+      font-size: 0.95rem;
+      padding: 12px 28px;
+      border: none;
+      border-radius: 50px;
+      cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+      letter-spacing: 0.3px;
+    }
+    button:hover { transform: translateY(-2px); }
+    button:active { transform: translateY(0); opacity: 0.9; }
+
+    #btn-shuffle {
+      background: linear-gradient(135deg, #7c3aed, #a78bfa);
+      color: #fff;
+      box-shadow: 0 4px 20px rgba(124,58,237,0.45);
+    }
+    #btn-preview {
+      background: rgba(255,255,255,0.1);
+      color: rgba(255,255,255,0.85);
+      border: 1px solid rgba(255,255,255,0.2);
+    }
+    #btn-solve {
+      background: linear-gradient(135deg, #059669, #34d399);
+      color: #fff;
+      box-shadow: 0 4px 20px rgba(5,150,105,0.45);
+    }
+
+    /* Preview overlay */
+    #preview-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.75);
+      backdrop-filter: blur(6px);
+      z-index: 999;
+      align-items: center;
+      justify-content: center;
+    }
+    #preview-overlay.active { display: flex; }
+    #preview-overlay img {
+      max-width: min(480px, 90vw);
+      max-height: 90vh;
+      border-radius: 18px;
+      box-shadow: 0 0 60px rgba(167,139,250,0.5);
+      animation: zoomIn 0.25s ease;
+    }
+    @keyframes zoomIn {
+      from { transform: scale(0.85); opacity: 0; }
+      to   { transform: scale(1);    opacity: 1; }
+    }
+    #preview-overlay p {
+      position: absolute;
+      bottom: 40px;
+      font-size: 0.9rem;
+      color: rgba(255,255,255,0.6);
+    }
+
+    /* Win banner */
+    #win-banner {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.8);
+      backdrop-filter: blur(8px);
+      z-index: 1000;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 20px;
+    }
+    #win-banner.active { display: flex; animation: fadeIn 0.4s ease; }
+    @keyframes fadeIn {
+      from { opacity: 0; } to { opacity: 1; }
+    }
+    #win-banner .trophy {
+      font-size: 5rem;
+      animation: bounce 0.6s ease infinite alternate;
+    }
+    @keyframes bounce {
+      from { transform: translateY(0); } to { transform: translateY(-16px); }
+    }
+    #win-banner h2 {
+      font-size: 2.5rem;
+      font-weight: 900;
+      background: linear-gradient(90deg, #fbbf24, #f59e0b, #fbbf24);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    #win-banner p { color: rgba(255,255,255,0.7); font-size: 1.1rem; }
+    #btn-win-again {
+      background: linear-gradient(135deg, #fbbf24, #f59e0b);
+      color: #1a1a1a;
+      font-weight: 700;
+      padding: 14px 36px;
+      border-radius: 50px;
+      border: none;
+      cursor: pointer;
+      font-size: 1rem;
+      margin-top: 8px;
+      box-shadow: 0 4px 24px rgba(251,191,36,0.45);
+    }
+
+    /* Confetti particles */
+    .confetti-particle {
+      position: fixed;
+      width: 10px; height: 10px;
+      border-radius: 2px;
+      pointer-events: none;
+      z-index: 1001;
+      animation: confettiFall var(--dur) ease-in forwards;
+    }
+    @keyframes confettiFall {
+      0%   { transform: translateY(-20px) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <h1>🧩 슬라이딩 퍼즐</h1>
+    <p>빈 칸 옆의 조각을 클릭해서 맞춰보세요!</p>
+  </div>
+
+  <div class="stats">
+    <div class="stat-card">
+      <div class="label">이동 횟수</div>
+      <div class="value" id="moves">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">경과 시간</div>
+      <div class="value" id="timer">0:00</div>
+    </div>
+  </div>
+
+  <div class="puzzle-wrapper">
+    <div class="board-glow">
+      <div id="board"></div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button id="btn-shuffle">🔀 섞기</button>
+    <button id="btn-preview">🖼️ 원본 보기</button>
+    <button id="btn-solve">✅ 정답 보기</button>
+  </div>
+
+  <!-- Preview overlay -->
+  <div id="preview-overlay">
+    <img src="child.jpg" alt="원본 사진" />
+    <p>클릭하면 닫힙니다</p>
+  </div>
+
+  <!-- Win banner -->
+  <div id="win-banner">
+    <div class="trophy">🏆</div>
+    <h2>퍼즐 완성!</h2>
+    <p id="win-stats"></p>
+    <button id="btn-win-again" onclick="startNewGame()">다시 하기</button>
+  </div>
+
+  <script>
+    const SIZE = 4;
+    const TOTAL = SIZE * SIZE;
+    const IMG_SRC = 'child.jpg';
+
+    let tiles = [];      // current positions (value = original tile index, TOTAL-1 = empty)
+    let emptyIdx = TOTAL - 1;
+    let moves = 0;
+    let timerInterval = null;
+    let startTime = null;
+    let gameStarted = false;
+    let solved = false;
+
+    const board = document.getElementById('board');
+    const movesEl = document.getElementById('moves');
+    const timerEl = document.getElementById('timer');
+    const previewOverlay = document.getElementById('preview-overlay');
+    const winBanner = document.getElementById('win-banner');
+    const winStats = document.getElementById('win-stats');
+
+    /* ── Initialise ── */
+    function init() {
+      tiles = Array.from({ length: TOTAL }, (_, i) => i);
+      emptyIdx = TOTAL - 1;
+      moves = 0;
+      solved = false;
+      movesEl.textContent = '0';
+      stopTimer();
+      timerEl.textContent = '0:00';
+      gameStarted = false;
+      render();
+    }
+
+    /* ── Shuffle (always solvable) ── */
+    function shuffle() {
+      winBanner.classList.remove('active');
+      solved = false;
+      // Perform 300 random valid moves from solved state
+      tiles = Array.from({ length: TOTAL }, (_, i) => i);
+      emptyIdx = TOTAL - 1;
+      for (let i = 0; i < 400; i++) {
+        const neighbors = getNeighbors(emptyIdx);
+        const pick = neighbors[Math.floor(Math.random() * neighbors.length)];
+        swap(pick, emptyIdx);
+        emptyIdx = pick;
+      }
+      moves = 0;
+      movesEl.textContent = '0';
+      stopTimer();
+      timerEl.textContent = '0:00';
+      gameStarted = false;
+      startTime = null;
+      render();
+    }
+
+    function getNeighbors(idx) {
+      const row = Math.floor(idx / SIZE);
+      const col = idx % SIZE;
+      const result = [];
+      if (row > 0)        result.push(idx - SIZE);
+      if (row < SIZE - 1) result.push(idx + SIZE);
+      if (col > 0)        result.push(idx - 1);
+      if (col < SIZE - 1) result.push(idx + 1);
+      return result;
+    }
+
+    function swap(a, b) {
+      [tiles[a], tiles[b]] = [tiles[b], tiles[a]];
+    }
+
+    /* ── Render ── */
+    function render() {
+      board.innerHTML = '';
+      const boardSize = board.clientWidth || 464;
+      const tileSize = (boardSize - 8 - 4 * 4) / SIZE;
+
+      tiles.forEach((value, pos) => {
+        const tile = document.createElement('div');
+        tile.className = 'tile' + (value === TOTAL - 1 ? ' empty' : '');
+        tile.dataset.pos = pos;
+
+        if (value !== TOTAL - 1) {
+          const origRow = Math.floor(value / SIZE);
+          const origCol = value % SIZE;
+          const bgSize = SIZE * 100;
+          const bgX = origCol * 100;
+          const bgY = origRow * 100;
+
+          tile.style.backgroundImage = `url('${IMG_SRC}')`;
+          tile.style.backgroundSize = `${bgSize}% ${bgSize}%`;
+          tile.style.backgroundPosition = `${bgX}% ${bgY}%`;
+
+          // Number badge
+          const badge = document.createElement('span');
+          badge.className = 'tile-number';
+          badge.textContent = value + 1;
+          tile.appendChild(badge);
+
+          tile.addEventListener('click', () => clickTile(pos));
+        }
+        board.appendChild(tile);
+      });
+    }
+
+    /* ── Click handler ── */
+    function clickTile(pos) {
+      if (solved) return;
+      if (!getNeighbors(emptyIdx).includes(pos)) return;
+
+      if (!gameStarted) {
+        gameStarted = true;
+        startTime = Date.now();
+        startTimer();
+      }
+
+      swap(pos, emptyIdx);
+      emptyIdx = pos;
+      moves++;
+      movesEl.textContent = moves;
+
+      // Animate the tile that moved
+      const movedTile = board.children[emptyIdx]; // new empty position was old tile position
+      render();
+      const newMovedTile = board.children[pos];
+      if (newMovedTile && !newMovedTile.classList.contains('empty')) {
+        newMovedTile.classList.add('moving');
+        setTimeout(() => newMovedTile.classList.remove('moving'), 200);
+      }
+
+      checkWin();
+    }
+
+    /* ── Win check ── */
+    function checkWin() {
+      if (tiles.every((v, i) => v === i)) {
+        solved = true;
+        stopTimer();
+        const elapsed = formatTime(Date.now() - startTime);
+        winStats.textContent = `이동 횟수: ${moves}번  ·  시간: ${elapsed}`;
+        setTimeout(() => {
+          winBanner.classList.add('active');
+          launchConfetti();
+        }, 300);
+      }
+    }
+
+    /* ── Timer ── */
+    function startTimer() {
+      timerInterval = setInterval(() => {
+        if (!startTime) return;
+        timerEl.textContent = formatTime(Date.now() - startTime);
+      }, 500);
+    }
+    function stopTimer() {
+      clearInterval(timerInterval);
+      timerInterval = null;
+    }
+    function formatTime(ms) {
+      const s = Math.floor(ms / 1000);
+      const m = Math.floor(s / 60);
+      return `${m}:${String(s % 60).padStart(2, '0')}`;
+    }
+
+    /* ── Solve (show answer) ── */
+    function solveBoard() {
+      winBanner.classList.remove('active');
+      tiles = Array.from({ length: TOTAL }, (_, i) => i);
+      emptyIdx = TOTAL - 1;
+      stopTimer();
+      solved = false;
+      gameStarted = false;
+      moves = 0;
+      movesEl.textContent = '0';
+      timerEl.textContent = '0:00';
+      render();
+    }
+
+    function startNewGame() {
+      winBanner.classList.remove('active');
+      shuffle();
+    }
+
+    /* ── Confetti ── */
+    function launchConfetti() {
+      const colors = ['#a78bfa','#38bdf8','#34d399','#fbbf24','#f472b6','#fb923c'];
+      for (let i = 0; i < 80; i++) {
+        const p = document.createElement('div');
+        p.className = 'confetti-particle';
+        p.style.left = Math.random() * 100 + 'vw';
+        p.style.background = colors[Math.floor(Math.random() * colors.length)];
+        p.style.setProperty('--dur', (1.5 + Math.random() * 2) + 's');
+        p.style.animationDelay = (Math.random() * 0.8) + 's';
+        document.body.appendChild(p);
+        setTimeout(() => p.remove(), 4000);
+      }
+    }
+
+    /* ── Buttons ── */
+    document.getElementById('btn-shuffle').addEventListener('click', shuffle);
+    document.getElementById('btn-preview').addEventListener('click', () => previewOverlay.classList.add('active'));
+    document.getElementById('btn-solve').addEventListener('click', solveBoard);
+    previewOverlay.addEventListener('click', () => previewOverlay.classList.remove('active'));
+
+    /* ── Start ── */
+    window.addEventListener('load', () => {
+      init();
+      // Auto-shuffle after a short delay for a nice entrance
+      setTimeout(shuffle, 500);
+    });
+
+    // Re-render on resize
+    let resizeTimer;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(render, 150);
+    });
+  </script>
+</body>
+</html>
